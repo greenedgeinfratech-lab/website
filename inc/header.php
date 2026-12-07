@@ -111,6 +111,9 @@ foreach (GE_SOLUTIONS as $sol) $solGroups[$sol[3]][] = $sol;
 <script type="application/ld+json"><?= json_encode(count($schema) === 1 ? $schema[0] : $schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
 <script async src="https://www.googletagmanager.com/gtag/js?id=<?= e(GOOGLE_TAG_ID) ?>"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','<?= e(GOOGLE_TAG_ID) ?>');<?php $__cl = preg_replace('/[^A-Za-z0-9_-]/', '', (string)site('ads_conversion_label')); if ($__cl !== ''): ?>window.GE_ADS_CONVERSION='<?= e(GOOGLE_TAG_ID . '/' . $__cl) ?>';<?php endif; ?></script>
+<?php $__as = preg_replace('/[^A-Za-z0-9_-]/', '', (string)site('aisensy_web_id')); if ($__as !== ''): ?>
+<script>window.AisensyConfig={baseUrl:'https://backend.aisensy.com'};!function(a,i,s,e){a.Aisensy=a.Aisensy||{q:[],init:function(){this.q.push(['init'].concat([].slice.call(arguments)))},track:function(){this.q.push(['track'].concat([].slice.call(arguments)))}};var d=i.createElement(s);d.async=1;d.src=e;var f=i.getElementsByTagName(s)[0];f.parentNode.insertBefore(d,f);}(window,document,'script','https://d1fviw7lxswn81.cloudfront.net/system/aisensy.min.js');Aisensy.init('<?= e($__as) ?>');</script>
+<?php endif; ?>
 <?php $__px = preg_replace('/\D/', '', (string)site('meta_pixel_id')); if ($__px !== ''): ?>
 <script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','<?= $__px ?>');fbq('track','PageView');</script>
 <?php endif; ?>
