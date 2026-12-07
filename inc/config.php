@@ -52,6 +52,8 @@ $GE_SITE_DEFAULTS = [
     'aisensy_api_key'        => '',
     'aisensy_lead_campaign'  => '',
     'lead_alert_whatsapp'    => '919837067681',
+    // AiSensy website tracking ID (SIG-…), from AiSensy > Website tracking. Empty switches it off.
+    'aisensy_web_id'         => 'SIG-LKjdDfkh43',
 ];
 $GE_SITE = array_merge($GE_SITE_DEFAULTS, ge_load_json('site'));
 if (is_string($GE_SITE['service_area'])) $GE_SITE['service_area'] = array_values(array_filter(array_map('trim', explode(',', $GE_SITE['service_area']))));

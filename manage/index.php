@@ -151,6 +151,7 @@ if ($p === 'business' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $site['meta_pixel_id'] = preg_replace('/\D/', '', $site['meta_pixel_id']);
     $site['ads_conversion_label'] = preg_replace('/[^A-Za-z0-9_-]/', '', preg_replace('~^.*/~', '', trim((string)($_POST['ads_conversion_label'] ?? ''))));
+    $site['aisensy_web_id'] = preg_replace('/[^A-Za-z0-9_-]/', '', (string)($_POST['aisensy_web_id'] ?? ''));
     $site['aisensy_lead_campaign'] = mb_substr(trim((string)($_POST['aisensy_lead_campaign'] ?? '')), 0, 100);
     $site['lead_alert_whatsapp'] = implode(',', array_filter(array_map(fn($n) => preg_replace('/\D/', '', $n), explode(',', (string)($_POST['lead_alert_whatsapp'] ?? '')))));
     // The API key is never shown again: an empty box keeps the saved key, "-" removes it
@@ -412,6 +413,7 @@ case 'business': ?>
       <h2 class="sm:col-span-2 text-lg font-bold mt-4">Instant WhatsApp alert for every new lead (AiSensy)</h2>
       <p class="sm:col-span-2 text-sm text-slate-600 -mt-2">Needs an approved template with 5 variables (name, mobile, city, enquiry, details) and an API campaign in AiSensy. API campaigns may need a higher AiSensy plan. Leads are still emailed either way.</p>
       <label class="block"><span class="label">AiSensy API key</span><input class="input" type="password" name="aisensy_api_key" value="" autocomplete="off" placeholder="<?= site('aisensy_api_key') ? 'Saved – leave empty to keep, type - to remove' : 'Paste the API key' ?>"></label>
+      <?= field('aisensy_web_id', 'AiSensy website tracking ID (SIG-…), empty = off', site('aisensy_web_id'), 'text', 'From AiSensy > Website tracking: the ID inside Aisensy.init(…)') ?>
       <?= field('aisensy_lead_campaign', 'AiSensy API campaign name', site('aisensy_lead_campaign'), 'text', 'Exactly as named in AiSensy, e.g. new_website_lead') ?>
       <?= field('lead_alert_whatsapp', 'Send alerts to WhatsApp number(s), with 91, comma separated (max 3)', site('lead_alert_whatsapp')) ?>
       <div class="sm:col-span-2"><button class="btn-primary">Save business details</button></div>
