@@ -302,7 +302,7 @@ function bulk_bar(string $from, string $to, string $label): string {
 }
 function page_foot(): void { echo '</main></body></html>'; }
 function field(string $name, string $label, $value, string $type = 'text', string $hint = ''): string {
-    return '<label class="block"><span class="label">' . e($label) . '</span><input class="input" type="' . $type . '" name="' . e($name) . '" value="' . e((string)$value) . '">' . ($hint ? '<span class="hint">' . e($hint) . '</span>' : '') . '</label>';
+    return '<label class="block"><span class="label">' . e($label) . '</span><input class="input" type="' . $type . '" name="' . e($name) . '" value="' . e((string)$value) . '" autocomplete="off" data-lpignore="true" data-1p-ignore>' . ($hint ? '<span class="hint">' . e($hint) . '</span>' : '') . '</label>';
 }
 
 page_head(ucfirst($p));
@@ -397,7 +397,7 @@ case 'leads':
 case 'business': ?>
     <h1 class="text-2xl font-bold">Business details</h1>
     <p class="text-slate-600 text-sm">Used in the header, footer, contact page, Google business information and lead emails.</p>
-    <form method="post" class="card p-6 mt-4 grid sm:grid-cols-2 gap-4"><?= csrf_field() ?>
+    <form method="post" class="card p-6 mt-4 grid sm:grid-cols-2 gap-4" autocomplete="off"><?= csrf_field() ?>
       <?= field('biz_name', 'Company legal name', BIZ_NAME) ?><?= field('biz_short', 'Short name', BIZ_SHORT) ?>
       <?= field('phone', 'Phone (for call links, with +91)', BIZ_PHONE) ?><?= field('phone_display', 'Phone as shown', BIZ_PHONE_DISPLAY) ?>
       <?= field('whatsapp', 'WhatsApp number (with 91, digits only)', BIZ_WHATSAPP) ?><?= field('email', 'Public email', BIZ_EMAIL, 'email') ?>
