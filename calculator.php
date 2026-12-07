@@ -5,6 +5,7 @@ $page = [
     'description' => 'Free rooftop solar calculator for India. Find the right system size, PM Surya Ghar subsidy, cost range, monthly savings and payback from your electricity bill.',
     'path' => '/calculator',
     'nav' => 'calculator',
+    'alt' => ['en' => '/calculator', 'hi' => '/hi/calculator'],
     'crumbs' => [['Solar Calculator', '/calculator']],
     'scripts' => ['/assets/js/solar-config.js', '/assets/js/calculator.js'],
     'schema' => [[
