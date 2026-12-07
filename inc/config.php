@@ -46,6 +46,12 @@ $GE_SITE_DEFAULTS = [
     'home_savings_stat' => '70–80%',
     'meta_pixel_id'     => '',
     'google_review_url' => 'https://g.page/r/CY300Ssr43yrEBM/review',
+    // Google Ads: conversion label of the "Website lead" conversion action (the part after "AW-…/").
+    'ads_conversion_label'   => '',
+    // Instant WhatsApp alerts for new leads through AiSensy (off until the API key and campaign are set in /manage/).
+    'aisensy_api_key'        => '',
+    'aisensy_lead_campaign'  => '',
+    'lead_alert_whatsapp'    => '919837067681',
 ];
 $GE_SITE = array_merge($GE_SITE_DEFAULTS, ge_load_json('site'));
 if (is_string($GE_SITE['service_area'])) $GE_SITE['service_area'] = array_values(array_filter(array_map('trim', explode(',', $GE_SITE['service_area']))));
@@ -98,6 +104,12 @@ const GE_SOLUTIONS = [
     ['/solar-pumps-kusum', 'Solar pumps & PM-KUSUM', 'Solar irrigation pumps and farm solar plants', 'Government & farms'],
     ['/solar-maintenance', 'Maintenance & AMC', 'Cleaning, health checks and repairs for any solar plant', 'Government & farms'],
 ];
+
+/** Page language: 'en' (default) or 'hi'. Set with ge_lang('hi') before including the header. */
+$GE_LANG = 'en';
+function ge_lang(?string $set = null): string { global $GE_LANG; if ($set !== null) $GE_LANG = $set === 'hi' ? 'hi' : 'en'; return $GE_LANG; }
+/** Pick the English or Hindi text for the current page. */
+function tr(string $en, string $hi): string { return ge_lang() === 'hi' ? $hi : $en; }
 
 function e(?string $s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function wa_link(string $text): string { return 'https://wa.me/' . BIZ_WHATSAPP . '?text=' . rawurlencode($text); }

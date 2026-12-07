@@ -112,3 +112,44 @@ function ui_enquiry(array $lf, string $title, string $text, array $points = []):
 function ui_sources(array $links, string $checked = 'November 2026'): void { ?>
   <p class="text-xs text-slate-500 mt-6">Official sources: <?= implode(' &middot; ', array_map(fn($l) => '<a class="underline" target="_blank" rel="noopener" href="' . e($l[1]) . '">' . e($l[0]) . '</a>', $links)) ?>. Checked <?= e($checked) ?>. Rules and amounts can change; we confirm the current position for your case before you sign.</p>
 <?php }
+
+/** Real installations added in /manage/ > Projects. Shows nothing until at least one project exists. */
+function ge_projects(): array { return array_values(array_filter(ge_load_json('projects'), fn($x) => !empty($x['image']) && !empty($x['title']))); }
+function ui_projects(int $max = 6, bool $withHeading = true): void {
+    $list = array_slice(ge_projects(), 0, $max);
+    if (!$list) return;
+    $seg = ['home' => tr('Home', 'घर'), 'society' => tr('Housing society', 'सोसाइटी'), 'commercial' => tr('Commercial', 'कमर्शियल'),
+            'industrial' => tr('Industrial', 'इंडस्ट्री'), 'government' => tr('Government', 'सरकारी'), 'agriculture' => tr('Farm', 'खेती')]; ?>
+<section class="container mx-auto px-4 py-16">
+  <?php if ($withHeading) ui_heading(tr('Recent Greenedge installations', 'हमारे हाल के सोलर प्रोजेक्ट'), tr('Real plants built by our team.', 'हमारी टीम द्वारा लगाए गए असली सोलर प्लांट।'), tr('Our work', 'हमारा काम')); ?>
+  <div class="grid gap-6 mt-10 sm:grid-cols-2 lg:grid-cols-3">
+    <?php foreach ($list as $x): ?>
+    <figure class="card overflow-hidden">
+      <img src="<?= e($x['image']) ?>" alt="<?= e($x['title'] . (!empty($x['location']) ? ', ' . $x['location'] : '')) ?>" loading="lazy" width="800" height="600" class="w-full aspect-[4/3] object-cover">
+      <figcaption class="p-5">
+        <p class="text-xs font-semibold uppercase tracking-wider text-green-700"><?= e($seg[$x['segment'] ?? 'home'] ?? '') ?><?= !empty($x['kw']) ? ' &middot; ' . e(rtrim(rtrim(number_format((float)$x['kw'], 1), '0'), '.')) . ' kW' : '' ?></p>
+        <p class="mt-1 font-bold text-slate-900"><?= e($x['title']) ?></p>
+        <?php if (!empty($x['location'])): ?><p class="text-sm text-slate-500"><?= e($x['location']) ?></p><?php endif; ?>
+        <?php if (!empty($x['note'])): ?><p class="mt-2 text-sm text-slate-700"><?= e($x['note']) ?></p><?php endif; ?>
+      </figcaption>
+    </figure>
+    <?php endforeach; ?>
+  </div>
+  <?php if (count(ge_projects()) > $max): ?><p class="text-center mt-8"><a href="/projects" class="font-semibold text-green-700"><?= tr('See all projects', 'सभी प्रोजेक्ट देखें') ?> &rarr;</a></p><?php endif; ?>
+</section>
+<?php }
+
+/** Trust strip: facts about the business and a link to its Google reviews. */
+function ui_trust(): void {
+    $review = site('google_review_url'); ?>
+<section class="border-y border-slate-200 bg-white">
+  <div class="container mx-auto px-4 py-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4 items-center text-center">
+    <div><p class="text-3xl font-extrabold text-green-700"><?= e(BIZ_INSTALLS) ?></p><p class="text-sm text-slate-600"><?= tr('solar installations completed', 'सोलर इंस्टॉलेशन पूरे') ?></p></div>
+    <div><p class="text-3xl font-extrabold text-green-700"><?= tr('Since', 'साल') ?> <?= BIZ_SINCE ?></p><p class="text-sm text-slate-600"><?= tr('in solar EPC', 'से सोलर के काम में') ?></p></div>
+    <div><p class="text-lg font-bold text-slate-900"><?= tr('Registered vendor', 'रजिस्टर्ड वेंडर') ?></p><p class="text-sm text-slate-600"><?= tr('PM Surya Ghar: Muft Bijli Yojana, Uttar Pradesh', 'पीएम सूर्य घर: मुफ़्त बिजली योजना, उत्तर प्रदेश') ?></p></div>
+    <div><?php if ($review): ?><p class="text-lg font-bold text-slate-900"><?= tr('Reviewed on Google', 'Google पर रिव्यू') ?></p>
+      <p class="text-sm text-slate-600"><?= tr('by our customers', 'हमारे ग्राहकों द्वारा') ?></p>
+      <a href="<?= e($review) ?>" target="_blank" rel="noopener" class="text-sm font-semibold text-green-700 underline" data-track="review_click"><?= tr('Installed with us? Leave a review', 'हमसे सोलर लगवाया है? रिव्यू दें') ?></a><?php endif; ?></div>
+  </div>
+</section>
+<?php }

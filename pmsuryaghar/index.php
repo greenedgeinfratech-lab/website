@@ -4,6 +4,7 @@ $page = [
     'title' => 'PM Surya Ghar Yojana in Aligarh & UP: Subsidy up to Rs 1,08,000 | Greenedge',
     'description' => 'PM Surya Ghar Muft Bijli Yojana in Uttar Pradesh: Rs 78,000 central + Rs 30,000 UP state subsidy for eligible homes, eligibility, documents and step-by-step process. Free help in Aligarh.',
     'path' => '/pmsuryaghar/',
+    'alt' => ['en' => '/pmsuryaghar/', 'hi' => '/hi/pm-surya-ghar'],
     'nav' => 'pmsg',
     'crumbs' => [['PM Surya Ghar Yojana', '/pmsuryaghar/']],
     'schema' => [[

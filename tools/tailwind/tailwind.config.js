@@ -5,7 +5,7 @@
  */
 module.exports = {
   content: [
-    './*.php', './inc/**/*.php', './pmsuryaghar/**/*.php', './manage/**/*.php',
+    './*.php', './inc/**/*.php', './pmsuryaghar/**/*.php', './hi/**/*.php', './manage/**/*.php',
     './assets/js/calculator.js', './assets/js/site.js',
   ],
   theme: {

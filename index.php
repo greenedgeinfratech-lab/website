@@ -6,6 +6,7 @@ $page = [
     'description' => 'Rooftop and ground-mounted solar for homes, housing societies, commercial, industrial and government buildings across India and abroad. Zero-investment RESCO solar, open access, solar pumps. Free site survey.',
     'path' => '/',
     'preload' => '/assets/hero-solar.jpg',
+    'alt' => ['en' => '/', 'hi' => '/hi/'],
 ];
 include __DIR__ . '/inc/header.php';
 ?>
@@ -45,6 +46,8 @@ include __DIR__ . '/inc/header.php';
     </form>
   </div>
 </section>
+
+<?php ui_trust(); ?>
 
 <section class="container mx-auto px-4 py-16">
   <?php ui_heading('One solar partner for every kind of customer', 'Every plant is designed from your electricity bills, roof or land, and load &ndash; not from a fixed package.', 'Who we work with'); ?>
@@ -125,6 +128,8 @@ include __DIR__ . '/inc/header.php';
       ['Subsidy, monitoring &amp; service', 'Subsidy document support, generation monitoring, cleaning guidance and maintenance for the life of the plant.'],
   ]); ?>
 </section>
+
+<?php ui_projects(6); ?>
 
 <section class="bg-slate-50">
   <div class="container mx-auto px-4 py-16 grid lg:grid-cols-2 gap-10">

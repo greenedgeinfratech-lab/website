@@ -136,10 +136,10 @@ if ($p === 'leads-csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="greenedge-leads-' . date('Y-m-d') . '.csv"');
     $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
-    fputcsv($o, ['Received', 'Type', 'Category', 'Name', 'Mobile', 'City', 'Email', 'Message', 'System kW', 'Monthly bill', 'Yearly savings', 'Subsidy', 'Net cost', 'Payback yrs', 'Page', 'UTM source', 'UTM campaign', 'Lead ID']);
+    fputcsv($o, ['Received', 'Type', 'Category', 'Name', 'Mobile', 'City', 'Email', 'Message', 'System kW', 'Monthly bill', 'Yearly savings', 'Subsidy', 'Net cost', 'Payback yrs', 'Page', 'UTM source', 'UTM campaign', 'Survey date', 'Survey time', 'Language', 'Lead ID']);
     foreach ($rows as $r) { $c = $r['calculator'] ?? []; $u = $r['utm'] ?? [];
         fputcsv($o, [$r['received_at'] ?? '', $r['enquiry_type'] ?? '', $r['category'] ?? '', $r['name'] ?? '', $r['phone'] ?? '', $r['city'] ?? '', $r['email'] ?? '', $r['message'] ?? '',
-            $c['system_kw'] ?? '', $c['monthly_bill'] ?? '', $c['annual_savings'] ?? '', $c['subsidy'] ?? '', $c['net_cost'] ?? '', $c['payback_years'] ?? '', $r['source_page'] ?? '', $u['source'] ?? '', $u['campaign'] ?? '', $r['id'] ?? '']); }
+            $c['system_kw'] ?? '', $c['monthly_bill'] ?? '', $c['annual_savings'] ?? '', $c['subsidy'] ?? '', $c['net_cost'] ?? '', $c['payback_years'] ?? '', $r['source_page'] ?? '', $u['source'] ?? '', $u['campaign'] ?? '', $r['survey']['date'] ?? '', $r['survey']['slot'] ?? '', $r['lang'] ?? 'en', $r['id'] ?? '']); }
     admin_log('leads-csv-download'); exit;
 }
 
@@ -150,6 +150,13 @@ if ($p === 'business' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $site[$k] = mb_substr(trim((string)($_POST[$k] ?? '')), 0, 300);
     }
     $site['meta_pixel_id'] = preg_replace('/\D/', '', $site['meta_pixel_id']);
+    $site['ads_conversion_label'] = preg_replace('/[^A-Za-z0-9_-]/', '', preg_replace('~^.*/~', '', trim((string)($_POST['ads_conversion_label'] ?? ''))));
+    $site['aisensy_lead_campaign'] = mb_substr(trim((string)($_POST['aisensy_lead_campaign'] ?? '')), 0, 100);
+    $site['lead_alert_whatsapp'] = implode(',', array_filter(array_map(fn($n) => preg_replace('/\D/', '', $n), explode(',', (string)($_POST['lead_alert_whatsapp'] ?? '')))));
+    // The API key is never shown again: an empty box keeps the saved key, "-" removes it
+    $newKey = trim((string)($_POST['aisensy_api_key'] ?? ''));
+    if ($newKey === '-') $site['aisensy_api_key'] = '';
+    elseif ($newKey !== '') $site['aisensy_api_key'] = mb_substr($newKey, 0, 2000);
     if ($site['google_review_url'] !== '' && !preg_match('~^https://~', $site['google_review_url'])) go('business', 'The Google review link must start with https://');
     $site['since'] = (int)($_POST['since'] ?? 2016);
     $site['service_area'] = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['service_area'] ?? '')))));
@@ -223,6 +230,52 @@ if ($p === 'blog-delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     go('blog', 'Post deleted.');
 }
 
+if ($p === 'wa-test' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    require __DIR__ . '/../inc/whatsapp.php';
+    [$ok, $diag] = ge_whatsapp_lead_alert(['name' => 'Test lead', 'phone' => '+91 90000 00000', 'city' => 'Aligarh', 'type' => 'Test from admin', 'details' => 'If you got this, WhatsApp lead alerts work.']);
+    admin_log('whatsapp test: ' . $diag);
+    go('business', $diag === 'off' ? 'WhatsApp alerts are off: add the AiSensy API key and campaign name first.' : 'WhatsApp test result: ' . $diag);
+}
+if ($p === 'project-save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $list = ge_load_json('projects');
+    $title = mb_substr(trim((string)($_POST['title'] ?? '')), 0, 120);
+    if ($title === '') go('projects', 'Please give the project a title, e.g. "5 kW home solar".');
+    if (empty($_FILES['image']['tmp_name']) || !is_uploaded_file($_FILES['image']['tmp_name'])) go('projects', 'Please choose a photo of the installation.');
+    $info = @getimagesize($_FILES['image']['tmp_name']);
+    $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
+    if (!$ext || $_FILES['image']['size'] > 8 * 1024 * 1024) go('projects', 'The photo must be a JPG, PNG or WebP file under 8 MB.');
+    $dir = __DIR__ . '/../uploads/projects'; if (!is_dir($dir)) mkdir($dir, 0755, true);
+    $name = date('Ymd') . '-' . bin2hex(random_bytes(4));
+    $saved = false;
+    // Re-encode as a resized JPEG (smaller pages, strips location data from phone photos)
+    if (function_exists('imagecreatefromstring')) {
+        $src = @imagecreatefromstring((string)file_get_contents($_FILES['image']['tmp_name']));
+        if ($src) {
+            $w = imagesx($src); $h = imagesy($src); $scale = min(1, 1400 / max($w, 1));
+            $dst = imagecreatetruecolor((int)round($w * $scale), (int)round($h * $scale));
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, imagesx($dst), imagesy($dst), $w, $h);
+            $saved = imagejpeg($dst, "$dir/$name.jpg", 82);
+            imagedestroy($src); imagedestroy($dst);
+            if ($saved) $ext = 'jpg';
+        }
+    }
+    if (!$saved) move_uploaded_file($_FILES['image']['tmp_name'], "$dir/$name.$ext");
+    array_unshift($list, [
+        'id' => $name, 'title' => $title,
+        'location' => mb_substr(trim((string)($_POST['location'] ?? '')), 0, 80),
+        'kw' => is_numeric($_POST['kw'] ?? '') ? (float)$_POST['kw'] : null,
+        'segment' => in_array($_POST['segment'] ?? '', ['home', 'society', 'commercial', 'industrial', 'government', 'agriculture'], true) ? $_POST['segment'] : 'home',
+        'note' => mb_substr(trim((string)($_POST['note'] ?? '')), 0, 240),
+        'image' => "/uploads/projects/$name.$ext", 'date' => date('Y-m-d'),
+    ]);
+    ge_save_json('projects', array_slice($list, 0, 200)); admin_log("added project $name"); go('projects', 'Project added. It now shows on the website.');
+}
+if ($p === 'project-delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $id = (string)($_POST['id'] ?? '');
+    $list = array_values(array_filter(ge_load_json('projects'), fn($x) => ($x['id'] ?? '') !== $id));
+    ge_save_json('projects', $list); admin_log("deleted project $id"); go('projects', 'Project removed from the website.');
+}
+
 // ------------------------------------------------------------------ layout
 function page_head(string $title): void { ?>
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -231,7 +284,7 @@ function page_head(string $title): void { ?>
 <?php if (admin_is_logged_in()): ?>
 <header class="bg-green-800 text-white"><div class="container mx-auto px-4 py-3 flex flex-wrap items-center gap-4 text-sm">
   <strong class="mr-2">Greenedge admin</strong>
-  <?php foreach (['dashboard' => 'Dashboard', 'leads' => 'Leads', 'spam' => 'Spam', 'trash' => 'Trash', 'business' => 'Business details', 'home' => 'Homepage', 'drafts' => 'Content drafts', 'blog' => 'Blog', 'faqs' => 'FAQs', 'calculator' => 'Calculator', 'activity' => 'Activity'] as $k => $v): ?>
+  <?php foreach (['dashboard' => 'Dashboard', 'leads' => 'Leads', 'spam' => 'Spam', 'trash' => 'Trash', 'business' => 'Business details', 'projects' => 'Projects', 'home' => 'Homepage', 'drafts' => 'Content drafts', 'blog' => 'Blog', 'faqs' => 'FAQs', 'calculator' => 'Calculator', 'activity' => 'Activity'] as $k => $v): ?>
     <a href="/manage/?p=<?= $k ?>" class="hover:underline"><?= $v ?></a>
   <?php endforeach; ?>
   <span class="ml-auto"><a href="/" target="_blank" class="hover:underline">View website</a> &middot; <a href="/manage/?p=logout" class="hover:underline">Sign out</a></span>
@@ -323,14 +376,20 @@ case 'leads':
     <div class="flex items-center justify-between"><h1 class="text-2xl font-bold">Leads (<?= count($rows) ?>)</h1><a class="btn-primary" href="/manage/?p=leads-csv">Download CSV (Excel)</a></div>
     <?= bulk_bar('leads', 'deleted', 'Delete selected') ?>
     <div class="card mt-4 overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-100 text-left"><tr>
-      <th class="p-2"><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c=>c.checked=this.checked)" title="Select all"></th><th class="p-2">Received</th><th class="p-2">Name</th><th class="p-2">Mobile</th><th class="p-2">City</th><th class="p-2">Type</th><th class="p-2">kW</th><th class="p-2">Bill</th><th class="p-2">Email</th><th class="p-2">Message</th></tr></thead><tbody class="divide-y">
+      <th class="p-2"><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c=>c.checked=this.checked)" title="Select all"></th><th class="p-2">Received</th><th class="p-2">Name</th><th class="p-2">Mobile</th><th class="p-2">City</th><th class="p-2">Type</th><th class="p-2">kW</th><th class="p-2">Bill</th><th class="p-2">Site visit</th><th class="p-2">Email</th><th class="p-2">Message</th><th class="p-2">After install</th></tr></thead><tbody class="divide-y">
     <?php foreach ($rows as $r): $c = $r['calculator'] ?? []; ?>
       <tr><td class="p-2"><input type="checkbox" form="bulk" name="ids[]" value="<?= e($r['id'] ?? '') ?>" class="sel"></td><td class="p-2 whitespace-nowrap"><?= e(date('j M Y, g:i A', strtotime($r['received_at'] ?? 'now'))) ?></td><td class="p-2"><?= e($r['name'] ?? '') ?></td>
       <td class="p-2 whitespace-nowrap"><a class="underline" href="tel:+91<?= e($r['phone'] ?? '') ?>"><?= e($r['phone'] ?? '') ?></a> &middot; <a class="underline" target="_blank" href="https://wa.me/91<?= e($r['phone'] ?? '') ?>">WA</a></td>
       <td class="p-2"><?= e($r['city'] ?? '') ?></td><td class="p-2"><?= e(($r['enquiry_type'] ?? '') . ' / ' . ($r['category'] ?? '')) ?></td>
       <td class="p-2"><?= e((string)($c['system_kw'] ?? '')) ?></td><td class="p-2"><?= isset($c['monthly_bill']) ? '&#8377;' . number_format((float)$c['monthly_bill']) : '' ?></td>
-      <td class="p-2"><?= e($r['email'] ?? '') ?></td><td class="p-2 max-w-xs"><?= e(mb_strimwidth($r['message'] ?? '', 0, 120, '…')) ?></td></tr>
-    <?php endforeach; if (!$rows): ?><tr><td class="p-4" colspan="10">No leads yet.</td></tr><?php endif; ?>
+      <td class="p-2 whitespace-nowrap"><?php $sv = $r['survey'] ?? null; if ($sv): ?><?= e(!empty($sv['date']) ? date('D j M', strtotime($sv['date'])) : 'Any day') ?><br><span class="text-xs text-slate-500"><?= e(['morning' => '9–12', 'afternoon' => '12–3', 'evening' => '3–6'][$sv['slot'] ?? ''] ?? 'any time') ?></span><?php endif; ?></td>
+      <td class="p-2"><?= e($r['email'] ?? '') ?></td><td class="p-2 max-w-xs"><?= e(mb_strimwidth($r['message'] ?? '', 0, 120, '…')) ?></td>
+      <td class="p-2 whitespace-nowrap"><?php if (site('google_review_url')):
+        $rv = ($r['lang'] ?? '') === 'hi'
+          ? 'नमस्ते ' . ($r['name'] ?? '') . ' जी, Greenedge Infratech से सोलर लगवाने के लिए धन्यवाद! अगर आप हमारे काम से संतुष्ट हैं, तो कृपया 1 मिनट निकालकर Google पर रिव्यू दें: ' . site('google_review_url')
+          : 'Hello ' . ($r['name'] ?? '') . ', thank you for choosing Greenedge Infratech for your solar plant! If you are happy with our work, please spare a minute to review us on Google: ' . site('google_review_url'); ?>
+        <a class="underline" target="_blank" rel="noopener" href="https://wa.me/91<?= e($r['phone'] ?? '') ?>?text=<?= rawurlencode($rv) ?>" title="Opens WhatsApp with a review request ready to send">Ask for review</a><?php endif; ?></td></tr>
+    <?php endforeach; if (!$rows): ?><tr><td class="p-4" colspan="12">No leads yet.</td></tr><?php endif; ?>
     </tbody></table></div>
     <?php break;
 
@@ -348,8 +407,37 @@ case 'business': ?>
       <?= field('service_area', 'Service areas (comma separated)', implode(', ', BIZ_SERVICE_AREA)) ?><?= field('lead_email_to', 'Send website leads to (email)', LEAD_EMAIL_TO, 'email') ?>
       <?= field('meta_pixel_id', 'Meta (Facebook) Pixel ID – digits only, leave empty to switch off', site('meta_pixel_id'), 'text', 'Events Manager → Data sources → your pixel → Settings. Tracks ad visits and website leads.') ?>
       <?= field('google_review_url', 'Google review link (shown in the footer)', site('google_review_url'), 'url', 'Send this link to customers after installation to ask for a review.') ?>
+      <h2 class="sm:col-span-2 text-lg font-bold mt-4">Google Ads</h2>
+      <?= field('ads_conversion_label', 'Google Ads conversion label (for "Website lead")', site('ads_conversion_label'), 'text', 'Google Ads → Goals → Conversions → your website lead action → Tag setup → "send_to": AW-11515555005/XXXX. Paste the XXXX part.') ?>
+      <h2 class="sm:col-span-2 text-lg font-bold mt-4">Instant WhatsApp alert for every new lead (AiSensy)</h2>
+      <p class="sm:col-span-2 text-sm text-slate-600 -mt-2">Needs an approved template with 5 variables (name, mobile, city, enquiry, details) and an API campaign in AiSensy. API campaigns may need a higher AiSensy plan. Leads are still emailed either way.</p>
+      <label class="block"><span class="label">AiSensy API key</span><input class="input" type="password" name="aisensy_api_key" value="" autocomplete="off" placeholder="<?= site('aisensy_api_key') ? 'Saved – leave empty to keep, type - to remove' : 'Paste the API key' ?>"></label>
+      <?= field('aisensy_lead_campaign', 'AiSensy API campaign name', site('aisensy_lead_campaign'), 'text', 'Exactly as named in AiSensy, e.g. new_website_lead') ?>
+      <?= field('lead_alert_whatsapp', 'Send alerts to WhatsApp number(s), with 91, comma separated (max 3)', site('lead_alert_whatsapp')) ?>
       <div class="sm:col-span-2"><button class="btn-primary">Save business details</button></div>
     </form>
+    <form method="post" action="/manage/?p=wa-test" class="mt-3"><?= csrf_field() ?><button class="btn-secondary">Send a test WhatsApp alert</button> <span class="text-sm text-slate-500">Save the settings first.</span></form>
+    <?php break;
+
+case 'projects': $list = ge_load_json('projects'); ?>
+    <h1 class="text-2xl font-bold">Projects (<?= count($list) ?>)</h1>
+    <p class="text-slate-600 text-sm">Real installations shown on the homepage and on <a class="underline" href="/projects" target="_blank">/projects</a>. Add a clear photo after each installation – it is the strongest proof for new customers. Only add customer names or addresses with their permission.</p>
+    <form method="post" action="/manage/?p=project-save" enctype="multipart/form-data" class="card p-6 mt-4 grid sm:grid-cols-2 gap-4 max-w-4xl"><?= csrf_field() ?>
+      <?= field('title', 'Title, e.g. "5 kW rooftop solar for a home"', '') ?>
+      <?= field('location', 'Location, e.g. "Ramghat Road, Aligarh"', '') ?>
+      <?= field('kw', 'System size (kW)', '', 'number') ?>
+      <label class="block"><span class="label">Type</span><select name="segment" class="input"><?php foreach (['home' => 'Home', 'society' => 'Housing society', 'commercial' => 'Commercial', 'industrial' => 'Industrial', 'government' => 'Government / institution', 'agriculture' => 'Farm / solar pump'] as $k => $v): ?><option value="<?= $k ?>"><?= $v ?></option><?php endforeach; ?></select></label>
+      <label class="block sm:col-span-2"><span class="label">One line about it (optional)</span><input class="input" name="note" maxlength="240" placeholder="e.g. Bill came down from ₹4,200 to ₹600 a month; PM Surya Ghar subsidy received"></label>
+      <label class="block sm:col-span-2"><span class="label">Photo (JPG, PNG or WebP, under 8 MB)</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp" required class="input pt-2"></label>
+      <div class="sm:col-span-2"><button class="btn-primary">Add project</button></div>
+    </form>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+      <?php foreach ($list as $x): ?>
+      <div class="card overflow-hidden"><img src="<?= e($x['image']) ?>" alt="" class="w-full aspect-[4/3] object-cover">
+        <div class="p-3 text-sm"><strong><?= e($x['title']) ?></strong><br><span class="text-slate-500"><?= e($x['location'] ?? '') ?></span>
+        <form method="post" action="/manage/?p=project-delete" onsubmit="return confirm('Remove this project from the website?')" class="mt-2"><?= csrf_field() ?><input type="hidden" name="id" value="<?= e($x['id']) ?>"><button class="btn-secondary text-red-700 text-xs">Remove</button></form></div></div>
+      <?php endforeach; ?>
+    </div>
     <?php break;
 
 case 'home': ?>
