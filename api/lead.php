@@ -5,6 +5,7 @@
  *  1. Validates and cleans the input, blocks spam (honeypot, timing, rate limit, origin check).
  *  2. Saves every lead to a private file OUTSIDE public_html (never web-readable).
  *  3. Emails the lead to the sales inbox.
+ *  4. Sends an instant WhatsApp alert to the sales team (AiSensy), when configured.
  * Responds with JSON: { ok: bool, message: string }
  */
 declare(strict_types=1);
@@ -46,7 +47,7 @@ if (field($in, 'website') !== '') {           // hidden honeypot: humans leave i
     respond(true, 'Thank you! Our solar expert will call you shortly.');
 }
 $startedAt = (int)field($in, 'ts', 20);
-if ($startedAt > 0 && (time() * 1000 - $startedAt) < 3000) { // filled in under 3 seconds
+if ($startedAt > 0 && ((int)(microtime(true) * 1000) - $startedAt) < 3000) { // filled in under 3 seconds
     respond(false, 'Please take a moment to check your details and try again.', 400);
 }
 
@@ -79,6 +80,14 @@ $message  = field($in, 'message', 1500);
 $company  = field($in, 'company', 120);
 $partnerType = field($in, 'partner_type', 80);
 $consent  = in_array(field($in, 'consent', 5), ['1', 'on', 'true', 'yes'], true);
+$hi       = field($in, 'lang', 5) === 'hi';
+ge_lang($hi ? 'hi' : 'en');
+// Preferred site-survey visit (optional): a date in the next 60 days and a time slot
+$surveyDate = field($in, 'survey_date', 10);
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $surveyDate) || strtotime($surveyDate) < strtotime('today') || strtotime($surveyDate) > strtotime('+61 days')) $surveyDate = '';
+$surveySlot = field($in, 'survey_slot', 12);
+if (!in_array($surveySlot, ['morning', 'afternoon', 'evening'], true)) $surveySlot = '';
+$slotLabels = ['morning' => 'Morning (9-12)', 'afternoon' => 'Afternoon (12-3)', 'evening' => 'Evening (3-6)'];
 
 $errors = [];
 if (mb_strlen($name) < 2)                      $errors[] = 'your name';
@@ -87,6 +96,11 @@ if (mb_strlen($city) < 2)                      $errors[] = 'your city and state'
 if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'a valid email (or leave it blank)';
 if (!$consent)                                 $errors[] = 'your consent to be contacted';
 if ($errors) {
+    if ($hi) {
+        $hiErr = ['your name' => 'अपना नाम', 'a valid 10-digit mobile number' => '10 अंकों का सही मोबाइल नंबर', 'your city and state' => 'अपना शहर',
+                  'a valid email (or leave it blank)' => 'सही ईमेल (या उसे ख़ाली छोड़ दें)', 'your consent to be contacted' => 'संपर्क के लिए सहमति'];
+        respond(false, 'कृपया ' . implode(', ', array_map(fn($x) => $hiErr[$x] ?? $x, $errors)) . ' भरें।', 422);
+    }
     respond(false, 'Please add ' . implode(', ', $errors) . '.', 422);
 }
 if (!in_array($category, ['residential', 'commercial', 'industrial', 'pm-surya-ghar', 'housing-society', 'government', 'agriculture', 'other'], true)) $category = 'other';
@@ -117,6 +131,8 @@ $lead = [
     'partner_type' => $partnerType,
     'message'      => $message,
     'calculator'   => $calc ?: null,
+    'survey'       => ($surveyDate || $surveySlot) ? array_filter(['date' => $surveyDate, 'slot' => $surveySlot]) : null,
+    'lang'         => $hi ? 'hi' : 'en',
     'source_page'  => field($in, 'source_page', 300),
     'referrer'     => field($in, 'referrer', 300),
     'utm'          => array_filter([
@@ -159,7 +175,8 @@ if ($spamScore >= 4) {
     @file_put_contents($privateDir . '/spam-' . date('Y-m') . '.jsonl',
         json_encode($lead, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     // Same reply as a real lead, so the sender cannot tell it was filtered. No emails are sent.
-    respond(true, 'Thank you, ' . $name . '! Our solar expert will call you on ' . $phone . ' within one working day.');
+    respond(true, tr('Thank you, ' . $name . '! Our solar expert will call you on ' . $phone . ' within one working day.',
+        'धन्यवाद, ' . $name . '! हमारे सोलर एक्सपर्ट एक कार्य-दिवस के अंदर आपको ' . $phone . ' पर कॉल करेंगे।'));
 }
 
 // --- 1. save (always, before email, so no lead is lost) ---------------------
@@ -175,6 +192,7 @@ $labels = [
     'callback' => 'Call-back request', 'contact' => 'Contact form', 'partner' => 'Partner application',
 ];
 $subject = 'New ' . ($labels[$type] ?? 'website') . ' lead: ' . $name . ' (' . $city . ')'
+    . ($surveyDate ? ' - visit ' . date('j M', strtotime($surveyDate)) : '')
     . (isset($calc['system_kw']) ? ' - ' . $calc['system_kw'] . ' kW' : '');
 
 $lines = [
@@ -189,6 +207,8 @@ $lines = [
     'Email:     ' . ($email ?: '-'),
     'Message:   ' . ($message ?: '-'),
 ];
+if ($lead['survey']) $lines[] = 'Survey:    ' . ($surveyDate ? date('D j M Y', strtotime($surveyDate)) : 'any day') . ', ' . ($slotLabels[$surveySlot] ?? 'any time');
+if ($hi) $lines[] = 'Language:  Hindi page (prefers Hindi)';
 if ($partnerType !== '') array_splice($lines, 3, 0, ['Partner as: ' . $partnerType]);
 if ($calc) {
     $lines[] = '';
@@ -242,11 +262,22 @@ if ($email !== '') {
     $ack[] = SITE_URL;
     [$ackOk, $ackDiag] = ge_send_mail($email, 'We received your solar enquiry - Greenedge Infratech', implode("\n", $ack), LEAD_EMAIL_TO);
 }
-@file_put_contents($privateDir . '/mail-log.txt', date('c') . ' ' . $lead['id'] . ' company:' . $diag . ' customer:' . $ackDiag . "\n", FILE_APPEND | LOCK_EX);
+// --- 3. instant WhatsApp alert to the sales team (only when AiSensy is configured in /manage/)
+require __DIR__ . '/../inc/whatsapp.php';
+$details = isset($calc['system_kw'])
+    ? $calc['system_kw'] . ' kW' . (isset($calc['monthly_bill']) ? ', bill Rs ' . number_format((float)$calc['monthly_bill']) . '/month' : '')
+    : ($message !== '' ? mb_strimwidth($message, 0, 120, '...') : ucfirst(str_replace('-', ' ', $category)));
+if ($lead['survey']) $details .= ' | visit ' . ($surveyDate ? date('j M', strtotime($surveyDate)) : 'any day') . ' ' . ($slotLabels[$surveySlot] ?? '');
+[$waOk, $waDiag] = ge_whatsapp_lead_alert([
+    'name' => $name, 'phone' => '+91 ' . $phone, 'city' => $city,
+    'type' => ($labels[$type] ?? $type), 'details' => $details,
+]);
+
+@file_put_contents($privateDir . '/mail-log.txt', date('c') . ' ' . $lead['id'] . ' company:' . $diag . ' customer:' . $ackDiag . ' whatsapp:' . $waDiag . "\n", FILE_APPEND | LOCK_EX);
 
 if (!$saved && !$mailed) {
     error_log('Lead capture failed for ' . $lead['id']);
-    respond(false, 'Sorry, something went wrong. Please call or WhatsApp us on ' . BIZ_PHONE_DISPLAY . '.', 500);
+    respond(false, tr('Sorry, something went wrong. Please call or WhatsApp us on ' . BIZ_PHONE_DISPLAY . '.', 'माफ़ कीजिए, कुछ गड़बड़ हो गई। कृपया ' . BIZ_PHONE_DISPLAY . ' पर कॉल या व्हाट्सऐप करें।'), 500);
 }
 if (!$mailed) {
     error_log('Lead saved but email failed: ' . $lead['id']);
@@ -254,4 +285,5 @@ if (!$mailed) {
 
 respond(true, $type === 'partner'
     ? 'Thank you, ' . $name . '! Our partnerships team will call you on ' . $phone . ' within two working days.'
-    : 'Thank you, ' . $name . '! Our solar expert will call you on ' . $phone . ' within one working day.');
+    : tr('Thank you, ' . $name . '! Our solar expert will call you on ' . $phone . ' within one working day.',
+         'धन्यवाद, ' . $name . '! हमारे सोलर एक्सपर्ट एक कार्य-दिवस के अंदर आपको ' . $phone . ' पर कॉल करेंगे।'));
