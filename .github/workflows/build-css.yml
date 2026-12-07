@@ -1,0 +1,35 @@
+# Keeps assets/css/site.css in sync with the page markup.
+# The site auto-deploys from main, so a stale site.css (built from old
+# markup or an old input.css) breaks the layout on the live site. This job
+# rebuilds the stylesheet on every push and commits it if it changed.
+name: Build Tailwind CSS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-css:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Rebuild site.css
+        run: npx -y tailwindcss@3 -c tools/tailwind/tailwind.config.js -i tools/tailwind/input.css -o assets/css/site.css --minify
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- assets/css/site.css; then
+            echo "site.css already up to date"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+            git add assets/css/site.css
+            git commit -m "Rebuild site.css from current markup [auto]"
+            git push
+          fi
