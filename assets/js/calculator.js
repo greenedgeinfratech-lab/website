@@ -162,6 +162,18 @@
   // ---------------------------------------------------------------- page UI
   if (typeof document === 'undefined') return;
 
+  // Hindi pages (<html lang="hi-IN">) get Hindi result text; numbers stay in Indian format.
+  var HI = (document.documentElement.lang || '').indexOf('hi') === 0;
+  var HI_TEXT = {
+    'Please choose a customer type.': 'कृपया ग्राहक का प्रकार चुनें।',
+    'Please enter the number of houses / flats in your society.': 'कृपया सोसाइटी में घरों / फ़्लैट की संख्या लिखें।',
+    'Please enter your electricity rate per unit (between Rs 2 and Rs 25).': 'कृपया प्रति यूनिट बिजली की दर लिखें (₹2 से ₹25 के बीच)।',
+    'Please enter your monthly units (between 30 and 5,00,000).': 'कृपया महीने की यूनिट लिखें (30 से 5,00,000 के बीच)।',
+    'Please enter your monthly bill (between Rs 300 and Rs 50,00,000).': 'कृपया महीने का बिल लिखें (₹300 से ₹50,00,000 के बीच)।',
+    'This bill is mostly fixed charges, so solar savings would be very small. Please call us to discuss.': 'इस बिल में ज़्यादातर फ़िक्स्ड चार्ज है, इसलिए सोलर से बचत बहुत कम होगी। कृपया हमें कॉल करें।',
+    'Could not work out a system size from these inputs.': 'इन जानकारियों से सिस्टम का साइज़ नहीं निकल पाया।'
+  };
+  var T = function (en) { return HI && HI_TEXT[en] ? HI_TEXT[en] : en; };
   var inr = function (n) { return '₹' + Math.round(n).toLocaleString('en-IN'); };
   var fmt = function (n, d) { return Number(n).toLocaleString('en-IN', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 }); };
 
@@ -182,8 +194,10 @@
     }
     function setMode() {
       var m = form.querySelector('input[name="mode"]:checked').value;
-      $('value-label').textContent = m === 'bill' ? 'Average monthly electricity bill (₹)' : 'Average monthly consumption (units / kWh)';
-      F.value.placeholder = m === 'bill' ? 'e.g. 3500' : 'e.g. 400';
+      $('value-label').textContent = HI
+        ? (m === 'bill' ? 'महीने का औसत बिजली बिल (₹)' : 'महीने की औसत खपत (यूनिट)')
+        : (m === 'bill' ? 'Average monthly electricity bill (₹)' : 'Average monthly consumption (units / kWh)');
+      F.value.placeholder = (HI ? 'जैसे ' : 'e.g. ') + (m === 'bill' ? '3500' : '400');
     }
     F.category.addEventListener('change', function () { F.sizeOverride.value = ''; setTariffDefault(); });
     F.tariff.addEventListener('input', function () { F.tariff.dataset.touched = '1'; });
@@ -242,13 +256,31 @@
       $('results').classList.remove('hidden');
       if ($('results-empty')) $('results-empty').classList.add('hidden');
       $('r-kw').textContent = fmt(r.kw, r.kw % 1 ? 1 : 0) + ' kW';
-      $('r-roof').textContent = fmt(r.roofNeeded) + ' sq ft shadow-free roof';
-      $('r-gen').textContent = fmt(r.monthlyGenLow) + '–' + fmt(r.monthlyGenHigh) + ' units';
-      $('r-gen-sub').textContent = 'per month (about ' + fmt(r.dailyGen, 1) + ' units a day, ' + fmt(r.annualGen) + ' a year)';
+      $('r-roof').textContent = HI ? fmt(r.roofNeeded) + ' वर्ग फ़ुट छाया-रहित छत चाहिए' : fmt(r.roofNeeded) + ' sq ft shadow-free roof';
+      $('r-gen').textContent = fmt(r.monthlyGenLow) + '–' + fmt(r.monthlyGenHigh) + (HI ? ' यूनिट' : ' units');
+      $('r-gen-sub').textContent = HI
+        ? 'हर महीने (रोज़ लगभग ' + fmt(r.dailyGen, 1) + ' यूनिट, साल में ' + fmt(r.annualGen) + ' यूनिट)'
+        : 'per month (about ' + fmt(r.dailyGen, 1) + ' units a day, ' + fmt(r.annualGen) + ' a year)';
       $('r-save').textContent = inr(r.annualSavings);
-      $('r-save-sub').textContent = 'in year 1 – bill drops from about ' + inr(r.currentMonthlyBill) + ' to ' + inr(r.newMonthlyBill) + ' a month (' + fmt(r.billReductionPct) + '% lower)';
+      $('r-save-sub').textContent = HI
+        ? 'पहले साल में – महीने का बिल लगभग ' + inr(r.currentMonthlyBill) + ' से घटकर ' + inr(r.newMonthlyBill) + ' (' + fmt(r.billReductionPct) + '% कम)'
+        : 'in year 1 – bill drops from about ' + inr(r.currentMonthlyBill) + ' to ' + inr(r.newMonthlyBill) + ' a month (' + fmt(r.billReductionPct) + '% lower)';
       $('r-cost').textContent = inr(r.costLow) + ' – ' + inr(r.costHigh);
-      if (r.subsidy.total > 0 && r.category === 'society') {
+      if (HI && r.subsidy.total > 0 && r.category !== 'society') {
+        $('r-sub').textContent = inr(r.subsidy.total) + ' तक';
+        $('r-sub-sub').textContent = r.subsidy.state > 0
+          ? inr(r.subsidy.central) + ' केंद्र सरकार (पीएम सूर्य घर) + ' + inr(r.subsidy.state) + ' उत्तर प्रदेश सरकार (UPNEDA), पात्र होने पर'
+          : inr(r.subsidy.central) + ' केंद्र सरकार की सब्सिडी (पीएम सूर्य घर), पात्र होने पर। आपका राज्य और दे सकता है।';
+        $('r-net').textContent = inr(r.netCost);
+      } else if (HI && r.subsidy.total > 0) {
+        $('r-sub').textContent = inr(r.subsidy.total) + ' तक';
+        $('r-sub-sub').textContent = 'सोसाइटी के लिए पीएम सूर्य घर: ₹18,000 प्रति kW, ' + fmt(r.subsidy.eligibleKw, 1) + ' kW पर (केवल कॉमन एरिया)';
+        $('r-net').textContent = inr(r.netCost);
+      } else if (HI) {
+        $('r-sub').textContent = 'लागू नहीं';
+        $('r-sub-sub').textContent = r.subsidy.abroad ? 'भारत सरकार की सब्सिडी केवल भारत में मिलती है।' : 'पीएम सूर्य घर सब्सिडी केवल घरों के लिए है। बिज़नेस को टैक्स में डेप्रिसिएशन का फ़ायदा मिल सकता है – अपने CA से पूछें।';
+        $('r-net').textContent = inr(r.netCost);
+      } else if (r.subsidy.total > 0 && r.category === 'society') {
         $('r-sub').textContent = 'up to ' + inr(r.subsidy.total);
         $('r-sub-sub').textContent = 'PM Surya Ghar for housing societies: ₹18,000/kW on ' + fmt(r.subsidy.eligibleKw, 1) + ' kW (lowest of plant size, 3 kW per house, 500 kW), common facilities only';
         $('r-net').textContent = inr(r.netCost);
@@ -267,23 +299,31 @@
         $('r-sub-sub').textContent = 'PM Surya Ghar subsidy is for residential consumers only. Businesses may benefit from accelerated depreciation – ask your CA.';
         $('r-net').textContent = inr(r.netCost);
       }
-      $('r-payback').textContent = r.payback ? fmt(r.payback, 1) + ' years' : '–';
+      $('r-payback').textContent = r.payback ? fmt(r.payback, 1) + (HI ? ' साल' : ' years') : '–';
       $('r-life').textContent = inr(r.lifetimeSavings);
-      $('r-co2').textContent = fmt(r.co2Year, 1) + ' tonnes CO₂ a year';
+      $('r-co2').textContent = fmt(r.co2Year, 1) + (HI ? ' टन CO₂ हर साल' : ' tonnes CO₂ a year');
       if ($('r-emi')) {
         var fin = cfg.finance;
-        if (r.monthlyEmi > 0) {
+        if (r.monthlyEmi > 0 && HI) {
+          $('r-emi').textContent = inr(r.monthlyEmi) + ' / महीना';
+          $('r-emi-sub').textContent = 'अगर आप लोन लेते हैं (' + fin.years + ' साल, लगभग ' + fmt(fin.rate * 100, 1) + '% ब्याज, अनुमानित)। आपकी अनुमानित बचत: ' + inr(r.monthlySavings) + ' हर महीने।';
+        } else if (r.monthlyEmi > 0) {
           $('r-emi').textContent = inr(r.monthlyEmi) + ' / month';
           $('r-emi-sub').textContent = 'if your net investment is financed over ' + fin.years + ' years at about ' + fmt(fin.rate * 100, 1) + '% (indicative). Estimated saving: ' + inr(r.monthlySavings) + ' a month.';
+        } else if (HI) {
+          $('r-emi').textContent = 'बिना निवेश का विकल्प';
+          $('r-emi-sub').innerHTML = 'बिज़नेस <a class="underline" href="/resco-solar">RESCO मॉडल</a> में बिना पैसा लगाए भी सोलर लगवा सकते हैं।';
         } else {
           $('r-emi').textContent = 'Zero-investment option';
           $('r-emi-sub').innerHTML = 'Businesses can also go solar with no upfront cost under the <a class="underline" href="/resco-solar">RESCO model</a>, or claim tax depreciation when they own the plant.';
         }
       }
-      $('r-selfuse').textContent = fmt(r.selfUsePct) + '% of generation used against your own consumption' + (r.surplusUnits > 0 ? '; about ' + fmt(r.surplusUnits) + ' surplus units a year credited at a lower export rate' : '');
+      $('r-selfuse').textContent = HI
+        ? 'बनने वाली बिजली का ' + fmt(r.selfUsePct) + '% आपकी अपनी खपत में काम आएगा' + (r.surplusUnits > 0 ? '; साल की लगभग ' + fmt(r.surplusUnits) + ' अतिरिक्त यूनिट कम दर पर क्रेडिट होंगी' : '')
+        : fmt(r.selfUsePct) + '% of generation used against your own consumption' + (r.surplusUnits > 0 ? '; about ' + fmt(r.surplusUnits) + ' surplus units a year credited at a lower export rate' : '');
       var notes = [];
-      if (r.limitedByRoof) notes.push('Your roof area limits the system to ' + fmt(r.kw, 1) + ' kW, so it will cover part of your use.');
-      if (r.limitedByCap) notes.push('Your usage needs more than ' + cfg.categories[r.category].maxKw + ' kW. For larger needs please request a site survey.');
+      if (r.limitedByRoof) notes.push(HI ? 'आपकी छत के हिसाब से सिस्टम ' + fmt(r.kw, 1) + ' kW तक ही लग सकता है, इसलिए यह आपकी खपत का कुछ हिस्सा ही कवर करेगा।' : 'Your roof area limits the system to ' + fmt(r.kw, 1) + ' kW, so it will cover part of your use.');
+      if (r.limitedByCap) notes.push(HI ? 'आपकी खपत के लिए ' + cfg.categories[r.category].maxKw + ' kW से बड़ा सिस्टम चाहिए। कृपया साइट सर्वे बुक करें।' : 'Your usage needs more than ' + cfg.categories[r.category].maxKw + ' kW. For larger needs please request a site survey.');
       $('r-notes').textContent = notes.join(' ');
       $('r-notes').classList.toggle('hidden', notes.length === 0);
       if ($('size-input')) { $('size-input').value = r.kw; $('size-input').step = cfg.categories[r.category].step; }
@@ -305,7 +345,7 @@
         sizeOverride: resize && $('size-input') ? $('size-input').value : ''
       }, cfg);
       if (!r.ok) {
-        $('calc-error').textContent = r.error;
+        $('calc-error').textContent = T(r.error);
         $('calc-error').classList.remove('hidden');
         return;
       }

@@ -8,6 +8,8 @@
       window.dataLayer.push(Object.assign({ event: name }, params || {}));
       if (typeof window.gtag === 'function') window.gtag('event', name, params || {});
       if (name === 'generate_lead' && typeof window.fbq === 'function') window.fbq('track', 'Lead', { content_category: (params || {}).category || '' });
+      // Google Ads conversion (label set in /manage/ > Business details)
+      if (name === 'generate_lead' && window.GE_ADS_CONVERSION && typeof window.gtag === 'function') window.gtag('event', 'conversion', { send_to: window.GE_ADS_CONVERSION });
     } catch (e) { /* ignore */ }
   }
   window.geTrack = window.geTrack || track;
@@ -22,6 +24,27 @@
       sessionStorage.setItem('ge_referrer', document.referrer.slice(0, 300));
     }
   } catch (e) { /* storage may be blocked */ }
+
+  var HI = (document.documentElement.lang || '').indexOf('hi') === 0;
+  var MSG = HI ? {
+    name: 'कृपया अपना नाम लिखें।', phone: 'कृपया 10 अंकों का सही मोबाइल नंबर लिखें।', city: 'कृपया अपना शहर या ज़िला लिखें।',
+    consent: 'कृपया सहमति वाले बॉक्स पर टिक करें ताकि हम आपसे संपर्क कर सकें।', sending: 'भेजा जा रहा है…',
+    fail: 'माफ़ कीजिए, यह नहीं भेजा जा सका। कृपया +91 98370 67681 पर कॉल करें।', network: 'नेटवर्क की समस्या। दोबारा कोशिश करें, या +91 98370 67681 पर कॉल / व्हाट्सऐप करें।'
+  } : {
+    name: 'Please enter your name.', phone: 'Please enter a valid 10-digit mobile number.', city: 'Please enter your city or locality.',
+    consent: 'Please tick the consent box so we can contact you.', sending: 'Sending…',
+    fail: 'Sorry, that did not go through. Please call us on +91 98370 67681.', network: 'Network problem. Please try again, or call / WhatsApp +91 98370 67681.'
+  };
+
+  // Show the preferred date / time fields only when a free site survey is chosen
+  function syncSurvey(form) {
+    var box = form.querySelector('.survey-when');
+    if (!box || box.getAttribute('data-always')) return;
+    var r = form.querySelector('input[name="enquiry_type"]:checked');
+    var on = !!r && r.value === 'site-survey';
+    box.classList.toggle('hidden', !on);
+    if (!on) { if (form.elements.survey_date) form.elements.survey_date.value = ''; if (form.elements.survey_slot) form.elements.survey_slot.value = ''; }
+  }
 
   document.addEventListener('DOMContentLoaded', function () {
     // Mobile menu
@@ -45,6 +68,10 @@
         if (r) r.checked = true;
       }
     } catch (e) { /* ignore */ }
+    Array.prototype.forEach.call(document.querySelectorAll('.lead-form'), function (form) {
+      syncSurvey(form);
+      form.addEventListener('change', function (e) { if (e.target && e.target.name === 'enquiry_type') syncSurvey(form); });
+    });
 
     Array.prototype.forEach.call(document.querySelectorAll('.lead-form'), function (form) {
       var startedAt = 0;
@@ -57,10 +84,10 @@
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var phone = (form.elements.phone.value || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-        if ((form.elements.name.value || '').trim().length < 2) return show(false, 'Please enter your name.');
-        if (!/^[6-9]\d{9}$/.test(phone)) return show(false, 'Please enter a valid 10-digit mobile number.');
-        if ((form.elements.city.value || '').trim().length < 2) return show(false, 'Please enter your city or locality.');
-        if (!form.elements.consent.checked) return show(false, 'Please tick the consent box so we can contact you.');
+        if ((form.elements.name.value || '').trim().length < 2) return show(false, MSG.name);
+        if (!/^[6-9]\d{9}$/.test(phone)) return show(false, MSG.phone);
+        if ((form.elements.city.value || '').trim().length < 2) return show(false, MSG.city);
+        if (!form.elements.consent.checked) return show(false, MSG.consent);
 
         var data = {};
         new FormData(form).forEach(function (v, k) { data[k] = v; });
@@ -76,7 +103,7 @@
 
         var btn = form.querySelector('button[type="submit"]');
         var label = btn.textContent;
-        btn.disabled = true; btn.textContent = 'Sending…';
+        btn.disabled = true; btn.textContent = MSG.sending;
         fetch('/api/lead.php', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -90,11 +117,12 @@
             track('generate_lead', { enquiry_type: data.enquiry_type, category: data.category, page: location.pathname });
             form.dispatchEvent(new CustomEvent('ge:lead-success', { bubbles: true, detail: data }));
             form.reset();
+            syncSurvey(form);
           } else {
-            show(false, j.message || 'Sorry, that did not go through. Please call us on +91 98370 67681.');
+            show(false, j.message || MSG.fail);
           }
         }).catch(function () {
-          show(false, 'Network problem. Please try again, or call / WhatsApp +91 98370 67681.');
+          show(false, MSG.network);
         }).then(function () { btn.disabled = false; btn.textContent = label; });
       });
     });
